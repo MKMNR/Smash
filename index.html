@@ -48,6 +48,9 @@ details[open] summary::after{transform:rotate(90deg)}
 #menu li{display:list-item;border:0;padding:2px 0}
 .mini{width:36px;height:36px;border-radius:50%;background:var(--jaune) center/contain no-repeat;display:inline-flex;align-items:center;justify-content:center;font-weight:900;flex:none}
 @media (prefers-reduced-motion:reduce){#menu{transition:none!important}}
+#choixperso{width:100%;display:flex;flex-direction:column;align-items:center}
+#selperso{width:100%;max-width:380px;margin-top:20px;padding:14px;font-size:1.1rem;border-radius:12px}
+#attaque,#quete{white-space:pre-line}
 </style>
 </head>
 <body>
@@ -59,15 +62,15 @@ details[open] summary::after{transform:rotate(90deg)}
   <p class="note">Touche la flèche d’un personnage pour voir ses attaques et ses quêtes possibles.</p>
   <div id="persos"></div>
 </aside>
-<h1>Smash au hasard</h1>
+<h1>SmashQuestUltimate</h1>
 <section id="lobby">
   <div class="panneau">
     <h2>Lobby (<span id="nb">0</span>/8 joueurs)</h2>
     <div class="ligne"><input id="nom" placeholder="Nom du joueur" maxlength="20" autocomplete="off"><button id="ajout" class="petit">Ajouter</button></div>
     <ul id="liste"></ul>
-    <label class="opt"><input type="checkbox" id="quetes"> Quêtes secondaires</label>
   </div>
   <button id="lancer" disabled>Lancer la partie</button>
+  <button id="lancer2" class="second" disabled>Lancer une partie prédéfinie</button>
 </section>
 <section id="jeu" hidden>
 <p id="tour"></p>
@@ -78,6 +81,10 @@ details[open] summary::after{transform:rotate(90deg)}
   <div id="quete"></div>
 </div>
 <button id="tirer">Tirer au sort</button>
+<div id="choixperso" hidden>
+  <select id="selperso" aria-label="Choisis ton personnage"></select>
+  <button id="valider" disabled>Valider mon personnage</button>
+</div>
 <button id="cacher" hidden>Joueur suivant</button>
 <button id="relancer" class="second" hidden>Relancer le personnage</button>
 <button id="finir" class="second">Fin de partie</button>
@@ -203,6 +210,7 @@ let dernier;
 const $ = id => document.getElementById(id);
 const joueurs = [];
 let tour = 0;
+let predefini = false;
 const nombre = (a, b, pas = 1) => a + pas * Math.floor(Math.random() * ((b - a) / pas + 1));
 const QUETES = [
   () => `Infliger ${nombre(200, 250, 10)} % de dégâts sur une stock`,
@@ -218,9 +226,8 @@ const QUETES = [
 const SPIKES = ['Mario', 'Dr. Mario', 'Donkey Kong', 'Link', 'Link enfant', 'Link Cartoon', 'Fox', 'Falco', 'Captain Falcon', 'Ness', 'Ganondorf', 'Wolf', 'Roi DaDiDou',
   'Kazuya', 'Pyra', 'Sephiroth', 'Steve', 'Min Min', 'Byleth', 'Terry', 'Banjo & Kazooie', 'Héros', 'Joker', 'Plante Piranha', 'Félinferno', 'Marie', 'King K. Rool', 'Richter', 'Simon', 'Ridley', 'Inkling', 'Bayonetta', 'Corrin', 'Cloud', 'Ken', 'Ryu', 'Duo Duck Hunt', 'Shulk', 'Daraen', 'Palutena', 'Boxeur Mii', 'Épéiste Mii', 'Tireur Mii', 'Amphinobi', 'Little Mac', 'Harmonie et Luma', 'Entraîneuse Wii Fit', 'Mega Man', 'Villageois', 'R.O.B.', 'Olimar', 'Sonic', 'Lucas', 'Diddy Kong', 'Dresseur de Pokémon', 'Ike', 'Snake', 'Samus sans armure', 'Pit', 'Pit maléfique', 'Mr. Game & Watch', 'Chrom', 'Roy', 'Mewtwo', 'Lucina', 'Marth', 'Pichu', 'Zelda', 'Sheik', 'Ice Climbers', 'Bowser', 'Luigi', 'Pikachu', 'Kirby', 'Yoshi', 'Samus', 'Samus sombre'];
 const tirerQuete = nom => {
-  let q;
-  do { q = hasard(QUETES)(); } while (q === 'Mettre un spike' && !SPIKES.includes(nom));
-  return q;
+  const idx = quetesDe(nom);
+  return idx.length ? QUETES[hasard(idx)]() : '';
 };
 
 function majLobby() {
@@ -236,6 +243,7 @@ function majLobby() {
     $('liste').append(li);
   });
   $('lancer').disabled = !joueurs.length;
+  $('lancer2').disabled = !joueurs.length;
 }
 function ajouter() {
   const n = $('nom').value.trim();
@@ -250,26 +258,68 @@ $('nom').onkeydown = e => { if (e.key === 'Enter') ajouter(); };
 function majTour() {
   const fini = tour >= joueurs.length;
   $('tour').textContent = fini ? 'Tout le monde a tiré. Bonne partie !' : `Au tour de ${joueurs[tour].nom} (${tour + 1}/${joueurs.length})`;
-  $('tirer').hidden = fini;
+  $('tirer').hidden = fini || predefini;
   document.querySelector('.carte').hidden = fini;
   $('cacher').hidden = true;
   $('relancer').hidden = true;
+  $('choixperso').hidden = fini || !predefini;
+  $('selperso').value = '';
+  $('valider').disabled = true;
 }
 function reinit() {
   dernier = undefined;
-  $('perso').textContent = 'Prêt ?';
-  $('attaque').textContent = 'Touche le bouton pour tirer au sort';
+  $('perso').textContent = predefini ? 'À toi de choisir' : 'Prêt ?';
+  $('attaque').textContent = predefini ? 'Choisis ton personnage dans la liste' : 'Touche le bouton pour tirer au sort';
   $('quete').textContent = '';
   const ic = $('icone');
   ic.style.backgroundImage = ''; ic.style.backgroundColor = ''; ic.textContent = '?';
   $('fond').style.backgroundImage = '';
 }
-$('lancer').onclick = () => {
+function demarrer(pre) {
+  predefini = pre;
   tour = 0;
-  joueurs.forEach(j => { delete j.perso; delete j.atq; delete j.q; delete j.ok; });
+  joueurs.forEach(j => { delete j.perso; delete j.atq; delete j.q; delete j.ok; delete j.defis; delete j.oks; });
   reinit();
   $('lobby').hidden = true; $('recap').hidden = true; $('jeu').hidden = false;
   majTour();
+}
+$('lancer').onclick = () => demarrer(false);
+$('lancer2').onclick = () => demarrer(true);
+// Partie prédéfinie : chacun choisit son personnage, avec 2 défis en contrepartie (50 % attaques, 50 % quêtes)
+const sel = $('selperso');
+sel.append(new Option('Choisis ton personnage', ''));
+PERSOS.map(p => p[0]).sort((a, b) => a.localeCompare(b, 'fr')).forEach(n => sel.append(new Option(n, n)));
+sel.onchange = () => {
+  const p = PERSOS.find(x => x[0] === sel.value);
+  $('valider').disabled = !p;
+  if (!p) { reinit(); return; }
+  dernier = p;
+  $('perso').textContent = p[0];
+  $('attaque').textContent = '';
+  afficherIcone();
+};
+function tirerN(liste, n) {
+  const pool = liste.slice(), res = [];
+  while (res.length < n && pool.length) res.push(pool.splice(Math.floor(Math.random() * pool.length), 1)[0]);
+  return res;
+}
+$('valider').onclick = () => {
+  const p = dernier;
+  if (!p) return;
+  const codes = codesDe(p[0]), idx = quetesDe(p[0]);
+  // Toujours 1 attaque + 1 quête, plus 1 défi en plus : une attaque ou une quête (50/50)
+  const peutPlusA = codes.length >= 2, peutPlusQ = idx.length >= 2;
+  let plusAtq = peutPlusA, plusQ = peutPlusQ;
+  if (peutPlusA && peutPlusQ) { plusAtq = Math.random() < 0.5; plusQ = !plusAtq; }
+  const noms = tirerN(codes, plusAtq ? 2 : 1).map(c => NOMS[c]);
+  const qs = tirerN(idx, plusQ ? 2 : 1).map(i => 'Quête : ' + QUETES[i]());
+  $('attaque').textContent = noms.length ? noms.length + ' attaque' + (noms.length > 1 ? 's' : '') + ' à faire :\n' + noms.join('\n') : '';
+  $('quete').textContent = qs.join('\n');
+  const defis = [...noms.map(n => 'Attaque à faire : ' + n), ...qs];
+  Object.assign(joueurs[tour], { perso: p[0], defis, oks: [] });
+  $('choixperso').hidden = true;
+  $('cacher').hidden = false;
+  $('cacher').textContent = tour === joueurs.length - 1 ? 'Terminer' : 'Joueur suivant';
 };
 $('cacher').onclick = () => { tour++; reinit(); majTour(); };
 $('finir').onclick = () => {
@@ -280,7 +330,7 @@ $('finir').onclick = () => {
     const t = document.createElement('strong');
     t.textContent = j.nom + ' : ' + (j.perso || 'pas de tirage');
     li.append(t);
-    if (j.perso) { const d = document.createElement('div'); d.textContent = 'Attaque : ' + j.atq; li.append(d); }
+    if (j.perso && j.atq) { const d = document.createElement('div'); d.textContent = 'Attaque : ' + j.atq; li.append(d); }
     if (j.q) {
       const d = document.createElement('div'); d.textContent = 'Quête : ' + j.q; li.append(d);
       const l = document.createElement('label'); l.className = 'opt';
@@ -288,6 +338,13 @@ $('finir').onclick = () => {
       c.onchange = () => { j.ok = c.checked; };
       l.append(c, ' Quête réussie'); li.append(l);
     }
+    (j.defis || []).forEach((t, k) => {
+      const d = document.createElement('div'); d.textContent = t; li.append(d);
+      const l = document.createElement('label'); l.className = 'opt';
+      const c = document.createElement('input'); c.type = 'checkbox'; c.checked = !!(j.oks && j.oks[k]);
+      c.onchange = () => { j.oks = j.oks || []; j.oks[k] = c.checked; };
+      l.append(c, ' Défi réussi'); li.append(l);
+    });
     ul.append(li);
   });
   $('jeu').hidden = true; $('recap').hidden = false;
@@ -300,8 +357,8 @@ function tirage() {
   do { choix = hasard(PERSOS); } while (choix === dernier);
   dernier = choix;
   document.getElementById("perso").textContent = choix[0];
-  const atq = NOMS[hasard(choix[1].split(" "))];
-  const q = $('quetes').checked ? tirerQuete(choix[0]) : '';
+  const atq = NOMS[hasard(codesDe(choix[0]))];
+  const q = tirerQuete(choix[0]);
   $('attaque').textContent = atq;
   $('quete').textContent = q ? 'Quête : ' + q : '';
   Object.assign(joueurs[tour], { perso: choix[0], atq, q });
@@ -362,6 +419,11 @@ const QUETES_INFO = [
   'Ne pas parler pendant toute la game'
 ];
 const menu = $('menu'), voile = $('voile'), burger = $('burger');
+// Réglages figés : attaques choisies auparavant, non modifiables
+const REGLAGES = {"Captain Falcon":{"codes":["fs","us","ds","ut","dt","na","fa","ba","ua","da","nb","sb","ub","db","bl"]},"Ness":{"codes":["fs","us","ds","ft","ut","na","fa","ba","ua","da","nb","ub","bl"]},"Mario":{"codes":["fs","us","ds","na","fa","ba","da","ub","bl"]},"Donkey Kong":{"codes":["fs","us","ds","ut","na","fa","ba","ua","da","nb","sb","db","fl","bl"]},"Link":{"codes":["fs","us","ds","ft","ut","na","fa","ba","ua","da","nb","ub","db"]},"Samus":{"codes":["fs","us","ds","ut","na","fa","ba","ua","da","nb","ub","ul"]},"Samus sombre":{"codes":["fs","us","ds","ut","na","fa","ba","ua","da","nb","ub","ul"]},"Yoshi":{"codes":["fs","us","ds","na","fa","ba","ua","da","nb","db"]},"Kirby":{"codes":["fs","us","ds","ft","na","fa","ba","ua","da","sb","ub","db"]},"Fox":{"codes":["fs","us","ds","ba","ua","ub"]},"Pikachu":{"codes":["fs","us","ds","fa","ba","ua","da","sb","db","ul"]},"Luigi":{"codes":["fs","us","ds","na","ba","ua","da","sb","ub","db","bl"]},"Rondoudou":{"codes":["fs","us","ds","ut","na","fa","ba","ua","nb","sb","db"]},"Peach":{"codes":["fs","us","ds","na","fa","ba","ua","nb","sb","ub","db","bl"]},"Daisy":{"codes":["fs","us","ds","na","fa","ba","ua","nb","sb","ub","db","bl"]},"Bowser":{"codes":["fs","us","ds","ft","ut","fa","ba","ua","da","sb","ub","db","fl","bl"]},"Ice Climbers":{"codes":["fs","us","ds","ft","dt","na","fa","ba","ua","db"]},"Sheik":{"codes":["fs","us","ds","na","fa","ba","ua","da","sb","ub","db"]},"Zelda":{"codes":["fs","us","ds","ft","fa","ba","ua","da","sb","ub","db","bl","ul"]},"Dr. Mario":{"codes":["fs","us","ds","na","fa","ba","ua","da","ub","db","bl"]},"Pichu":{"codes":["fs","us","ds","fa","ba","da","sb","db"]},"Falco":{"codes":["fs","us","ds","na","fa","ua","da","ub","bl"]},"Marth":{"codes":["fs","us","ds","ut","na","fa","ba","ua","da","nb","ub","db"]},"Lucina":{"codes":["fs","us","ds","ut","na","fa","ba","ua","da","nb","ub","db"]},"Link enfant":{"codes":["fs","us","ds","na","fa","ba","ua","da","ub","fl"]},"Ganondorf":{"codes":["fs","us","ds","ft","ut","dt","na","fa","ba","ua","da","nb","ub","db"]},"Snake":{"codes":["fs","us","ds","ft","ut","na","fa","ba","ua","da","nb","sb","db"]},"Wario":{"codes":["fs","us","ds","fa","ba","ua","da","sb","db"]},"Joker":{"codes":["fs","us","ds","na","fa","ba","ua","da","db"]},"Plante Piranha":{"codes":["fs","us","ds","fa","ba","ua","da","nb","db"]},"Félinferno":{"codes":["fs","us","ds","na","fa","ba","ua","da","nb","sb","bl"]},"Kazuya":{"codes":["fs","us","ds","ft","na","fa","ba","ua","da","ub","db"]},"Mythra":{"codes":["fs","us","ds","fa","ba","ua","da","nb","ub"]},"Pyra":{"codes":["fs","us","ds","ft","ut","na","fa","ba","ua","da","nb","ub"]},"Sephiroth":{"codes":["fs","us","ds","ft","ut","fa","ba","ua","da","nb","ub","db"]},"Steve":{"codes":["fs","us","ds","fa","ba","ua","da","sb","db","fl","bl","ul"]},"Min Min":{"codes":["fs","us","ds","na","fa","ba","ua","da","nb","sb"]},"Byleth":{"codes":["fs","us","ds","ft","fa","ba","ua","da","nb","sb","ub","db"]},"Terry":{"codes":["fs","us","ds","na","fa","ba","ua","da","sb","ub","db"]},"Héros":{"codes":["fs","us","ds","ft","na","fa","ba","ua","da","nb","sb","db"]},"Marie":{"codes":["fs","us","ds","fa","ba","ua","da","sb","db"]},"King K. Rool":{"codes":["fs","us","ds","ft","ut","na","fa","ba","ua","da","nb","db"]},"Richter":{"codes":["fs","us","ds","ft","dt","fa","ba","ua","da","nb","ub"]},"Simon":{"codes":["fs","us","ds","ft","dt","fa","ba","ua","da","nb","ub"]},"Inkling":{"codes":["fs","us","ds","fa","ba","ua","da","db"]},"Bayonetta":{"codes":["fs","us","ds","fa","ba","ua","da","nb"]},"Corrin":{"codes":["fs","us","ds","na","fa","ba","ua","da","nb","sb","ub","db"]},"Cloud":{"codes":["fs","us","ds","na","fa","ba","ua","da","nb","sb","ub","db"]},"Ken":{"codes":["fs","us","ds","na","fa","ba","ua","da","sb","ub"]},"Ryu":{"codes":["fs","us","ds","na","fa","ba","ua","da","sb","ub"]},"Duo Duck Hunt":{"codes":["fs","us","ds","fa","ba","ua","da","nb","db"]},"Bowser Jr.":{"codes":["fs","us","ds","na","fa","ba","ua","da","nb","sb","ub"]},"Shulk":{"codes":["fs","us","ds","ft","na","fa","ba","ua","da","sb","ub","db"]},"Daraen":{"codes":["fs","us","ds","na","fa","ba","ua","da","nb","sb"]},"Pac-Man":{"codes":["fs","us","ds","na","fa","ba","ua","da","nb","sb","db"]},"Palutena":{"codes":["fs","us","ds","na","fa","ba","ua","da","sb","db","ul"]},"Tireur Mii":{"codes":["fs","us","ds","na","fa","ba","ua","da"]},"Amphinobi":{"codes":["fs","us","ds","na","fa","ba","ua","da","nb","sb","db"]},"Little Mac":{"codes":["fs","us","ds","ft","na","fa","ba","ua","da","nb","sb","ub","db"]},"Harmonie et Luma":{"codes":["fs","us","ds","fa","ba","ua","da"]},"Entraîneuse Wii Fit":{"codes":["fs","us","ds","fa","ba","ua","da","nb","sb"]},"Mega Man":{"codes":["fs","us","ds","fa","ba","ua","da","bl"]},"Villageois":{"codes":["fs","us","ds","ft","na","fa","ba","ua","da","sb","db"]},"Wolf":{"codes":["fs","us","ds","ft","na","fa","ba","ua","da","nb","sb"]},"Link Cartoon":{"codes":["fs","us","ds","na","fa","ba","ua","da","ub"]},"R.O.B.":{"codes":["fs","us","ds","na","fa","ba","ua","da","nb","sb"]},"Lucario":{"codes":["fs","us","ds","na","fa","ba","ua","da","nb","sb","db"]},"Olimar":{"codes":["fs","us","ds","na","fa","ba","ua","da","sb","ul"]},"Roi DaDiDou":{"codes":["fs","us","ds","ft","ut","dt","na","fa","ba","ua","da","nb","sb","ub","db"]},"Lucas":{"codes":["fs","us","ds","ft","fa","ba","ua","da","nb","sb","ub"]},"Diddy Kong":{"codes":["fs","us","ds","fa","ba","ua","da","sb"]},"Dresseur de Pokémon":{"codes":["fs","us","ds","ft","na","fa","ba","ua","da","sb","ub"]},"Ike":{"codes":["fs","us","ds","na","fa","ba","ua","da","nb","sb","ub","db"]},"Samus sans armure":{"codes":["fs","us","ds","fa","ba","ua","da","sb","ub"]},"Pit":{"codes":["fs","us","ds","fa","ba","ua","da","nb","sb"]},"Sonic":{"codes":["fs","us","ds","fa","ba","ua","da","bl"]},"Pit maléfique":{"codes":["fs","us","ds","na","fa","ba","ua","da","nb","sb"]},"Meta Knight":{"codes":["fs","us","ds","na","fa","ba","ua","da","nb","sb","ub"]},"Mr. Game & Watch":{"codes":["fs","us","ds","ft","ut","dt","fa","ba","da","sb"]},"Chrom":{"codes":["fs","us","ds","ft","na","fa","ba","ua","da","nb","sb","ub","db"]},"Roy":{"codes":["fs","us","ds","ft","na","fa","ba","ua","da","nb","sb","ub","db"]}};
+const codesDe = nom => (REGLAGES[nom] && REGLAGES[nom].codes) || PERSOS.find(p => p[0] === nom)[1].split(' ');
+const quetesDe = nom => QUETES_INFO.map((q, i) => i).filter(i => QUETES_INFO[i] !== 'Mettre un spike' || SPIKES.includes(nom));
+
 function liste(titre, lignes) {
   const t = document.createElement('strong');
   t.textContent = titre;
@@ -372,7 +434,7 @@ function liste(titre, lignes) {
 function remplirMenu() {
   const box = $('persos');
   box.innerHTML = '';
-  PERSOS.forEach(([nom, codes]) => {
+  PERSOS.forEach(([nom]) => {
     const d = document.createElement('details');
     const s = document.createElement('summary');
     const pic = document.createElement('span');
@@ -384,8 +446,8 @@ function remplirMenu() {
     n.textContent = nom;
     s.append(pic, n);
     d.append(s,
-      ...liste('Attaques possibles', codes.split(' ').map(c => NOMS[c])),
-      ...liste('Quêtes possibles (si activées)', QUETES_INFO.filter(q => q !== 'Mettre un spike' || SPIKES.includes(nom))));
+      ...liste('Attaques possibles', codesDe(nom).map(c => NOMS[c])),
+      ...liste('Quêtes possibles', quetesDe(nom).map(k => QUETES_INFO[k])));
     box.append(d);
   });
 }
